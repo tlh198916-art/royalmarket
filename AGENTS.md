@@ -22,20 +22,35 @@ never point an exploratory run at production.
 For an isolated agent sandbox without a Convex account:
 
 ```sh
+# First bootstrap creates the anonymous local deployment; on a fresh sandbox
+# it reports missing VLY_CONVEX_AUTH_ISSUER and leaves provisional API types.
 CONVEX_AGENT_MODE=anonymous bunx convex dev --once --typecheck disable
+
+# Only on that anonymous LOCAL deployment, use auth.config.ts's existing
+# non-secret issuer fallback, then rerun generation to completion.
+CONVEX_AGENT_MODE=anonymous bunx convex env set VLY_CONVEX_AUTH_ISSUER https://freebuff.com
+CONVEX_AGENT_MODE=anonymous bunx convex dev --once --typecheck disable
+
 test -s src/convex/_generated/api.d.ts
 test -s src/convex/_generated/server.js
 test -s src/convex/_generated/dataModel.d.ts
+# A failed bootstrap can create all three files but leave api typed as AnyApi.
+# This check must pass, and the final dev command must exit 0.
+! rg -q 'api: AnyApi' src/convex/_generated/api.d.ts
 ```
 
 This starts an anonymous local Convex deployment and writes `.env.local` and
-generated files. It needs the Convex CLI/local-backend download on first use;
-it does not require a signed-in cloud account. On the verified baseline it
-reported a missing `VLY_CONVEX_AUTH_ISSUER` backend variable but still generated
-the files needed to load tests. A failed sync is **not** a working auth/backend
-deployment, and disabling Convex typechecking does not make the app typecheck.
-Inspect the error and generated output; do not treat this as a successful build.
-Never commit `.env.local`, generated files, credentials, or local deployment state.
+ignored generated files. It needs the Convex CLI/local-backend download on first
+use; it does not require a signed-in cloud account. Confirm the CLI identifies
+an anonymous local deployment before setting its variable; never apply this
+sandbox recipe to an existing cloud or production deployment. The first
+bootstrap's missing-issuer error is expected, but **not** successful generation:
+its provisional `AnyApi` output produced 111 misleading TypeScript diagnostics.
+After setting the local issuer and rerunning, codegen and `bun run build` both
+exit 0 on unchanged main. Disabling Convex's own typecheck does not disable the
+build's `tsc -b` check. This proves local generation/build only, not working
+sign-in, email, or external integration flows. Never commit `.env.local`,
+generated files, credentials, or local deployment state.
 
 ## Run and check
 
@@ -51,14 +66,17 @@ Run affected tests first (for example `bun test src/tests/checkoutTotals.test.ts
 then the full suite, lint, and build before handing back a change. No CI is
 currently configured; report actual results, including existing failures.
 
-Baseline at `e5977c7`, after anonymous generation:
+Baseline at `e5977c7`, after **complete** anonymous local generation:
 
 - `bun test`: **137 pass, 3 fail** — two `marketEvents.register` cases and
   `seller conversion tracking > counts only registrants who were not already sellers`.
-- `bun run lint`: **0 errors, 20 warnings** (including generated-file warnings).
-- `bun run build`: **fails in TypeScript**, 111 diagnostics (including implicit
-  `any` and missing properties); Vite bundling is not reached. Generation removes
-  missing-module setup errors, not these existing type errors.
+  Those tests use the real wall clock to register for the fixed Nov 19, 2026
+  founding event, which has already ended at the verification date.
+- `bun run lint`: **0 errors, 19 warnings** (including generated-file warnings).
+- `bun run build`: **passes**, zero TypeScript diagnostics and a Vite bundle.
+  The earlier 111-diagnostic result used provisional `AnyApi` declarations after
+  incomplete generation, not valid generated API types; no app or tsconfig
+  changes are needed to clear it.
 
 Do not silently fix unrelated baseline failures or weaken checks to get green.
 
