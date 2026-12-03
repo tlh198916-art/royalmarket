@@ -1,4 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import type { Id } from "@/convex/_generated/dataModel";
 import { FOUNDING_EVENT } from "@/convex/eventDefaults";
 import * as marketEvents from "@/convex/marketEvents";
@@ -11,6 +18,11 @@ import { defineTestApp } from "convex-test";
  * duplicate registrations, join-link privacy, admin permissions, slug
  * reservation, and seller-conversion counting.
  */
+
+// The built-in event has a fixed launch date. Exercise registrations before it
+// starts, regardless of the machine's wall clock, and restore time after each test.
+beforeEach(() => setSystemTime(new Date(FOUNDING_EVENT.startsAt - 3_600_000)));
+afterEach(() => setSystemTime());
 
 const app = defineTestApp({ schema });
 const { api, internal, createTest } = app.defineModules({ marketEvents });
